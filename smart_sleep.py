@@ -287,7 +287,8 @@ def alert_onTelegram(message: str):
             + "/sendMessage?chat_id="
             + str(CHAT_ID)
             + "&parse_mode=Markdown"
-            "&text=" + message[:1000]
+            "&text=" + message[:1000],
+            timeout=5,
         )
         logger.debug(x)
 
@@ -422,6 +423,24 @@ def current_time_within_time_range(phase: dict) -> bool:
     else:
         return phase["start time"] <= now or phase["end time"] > now
     # return phase["start time"] <= get_current_time_delta() < phase["end time"]
+
+
+def notify_and_wait_until_night(message: str):
+    """Retry the wake-up notification only while outside the night phase."""
+    while not current_time_within_time_range(NIGHT_PHASE):
+        try:
+            alert_onTelegram(message)
+        except requests.exceptions.RequestException:
+            if current_time_within_time_range(NIGHT_PHASE):
+                return
+            sleep(5)
+            continue
+
+        # A request can finish after the boundary. Waiting for the start
+        # again would then suspend the loop until the following night.
+        if not current_time_within_time_range(NIGHT_PHASE):
+            suspend_thread_until(NIGHT_PHASE["start time"])
+        return
 
 
 def get_nearest_phase(
@@ -1093,17 +1112,12 @@ if __name__ == "__main__":
                         "MORNING PHASE's 'end time' has passed. Computer will be awake now and wait till %s.",
                         repr_time_delta(NIGHT_PHASE["start time"]),
                     )
-                    while True:
-                        try:
-                            alert_onTelegram(
-                                "Computer is awake, and internet is back up at this time.\nLast sleep time: "
-                                f"`{LAST_SLEEP_TIME.strftime('%b %d %H:%M:%S')}` "
-                            )
-                            break
-                        except requests.exceptions.ConnectionError:
-                            sleep(5)
-                            continue
-                suspend_thread_until(NIGHT_PHASE["start time"])
+                    notify_and_wait_until_night(
+                        "Computer is awake, and internet is back up at this time.\nLast sleep time: "
+                        f"`{LAST_SLEEP_TIME.strftime('%b %d %H:%M:%S')}` "
+                    )
+                elif not current_time_within_time_range(NIGHT_PHASE):
+                    suspend_thread_until(NIGHT_PHASE["start time"])
 
         # If the internet goes out early
         if go_to_sleep:
@@ -1126,17 +1140,10 @@ if __name__ == "__main__":
                 "Internet back up! will resume the program at: %s",
                 repr_time_delta(NIGHT_PHASE["start time"]),
             )
-            while True:
-                try:
-                    alert_onTelegram(
-                        "Hello There!\nToday the internet came back quite early.\nLast sleep time: `{}`".format(
-                            LAST_SLEEP_TIME_byProgram.strftime("%b %d %H:%M:%S")
-                            if LAST_SLEEP_TIME_byProgram != datetime.datetime.min
-                            else LAST_SLEEP_TIME.strftime("%b %d %H:%M:%S")
-                        )
-                    )
-                    break
-                except Exception:
-                    sleep(5)
-                    continue
-            suspend_thread_until(NIGHT_PHASE["start time"])
+            notify_and_wait_until_night(
+                "Hello There!\nToday the internet came back quite early.\nLast sleep time: `{}`".format(
+                    LAST_SLEEP_TIME_byProgram.strftime("%b %d %H:%M:%S")
+                    if LAST_SLEEP_TIME_byProgram != datetime.datetime.min
+                    else LAST_SLEEP_TIME.strftime("%b %d %H:%M:%S")
+                )
+            )
