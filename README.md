@@ -100,6 +100,12 @@ If you want to see the logs of this program by ssh-ing into the server computer,
 1. [To view logs with color] `less -R +F Path_to_repository_root/logs/logs_color.log`
 2. [To view plain logs without color] `tail -f Path_to_repository_root/logs/logs.log`
 
+## Running the scheduling tests
+
+With the project dependencies installed, run `python3 -m unittest -v test_schedule`
+from the repository root. These tests use a fixed clock. They do not need
+a configuration file, network access or permission to suspend the machine.
+
 ## Reporting Issues:
 
 I haven't polished the program and fixed every bug because i needed this script to be made fast according to my needs.
